@@ -24,6 +24,7 @@ class SaleRepository(Protocol):
         created_by: UUID | None = None,
         row_hash: str | None = None,
         location_id: UUID | None = None,
+        order_id: UUID | None = None,
     ) -> Sale: ...
 
     async def open_import(

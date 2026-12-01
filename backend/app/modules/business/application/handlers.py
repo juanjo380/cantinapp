@@ -67,7 +67,7 @@ async def delete_location(repo: BusinessProfileRepository, actor: CurrentUser, l
     if await repo.get_location(actor.business_id, location_id) is None:
         raise NotFoundError("Sede no encontrada")
     if await repo.location_in_use(actor.business_id, location_id):
-        raise ConflictError("La sede ya tiene ventas o personas asignadas: no se puede eliminar")
+        raise ConflictError("La sede ya tiene ventas, mesas o personas asignadas: no se puede eliminar")
     await repo.delete_location(actor.business_id, location_id)
 
 

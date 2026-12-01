@@ -15,6 +15,7 @@ import MenuIcon from "@mui/icons-material/Menu";
 import NotificationsActiveIcon from "@mui/icons-material/NotificationsNoneOutlined";
 import PointOfSaleIcon from "@mui/icons-material/ShoppingCartOutlined";
 import StorefrontIcon from "@mui/icons-material/StorefrontOutlined";
+import TableRestaurantIcon from "@mui/icons-material/TableRestaurantOutlined";
 import UnfoldMoreIcon from "@mui/icons-material/UnfoldMore";
 import WarehouseIcon from "@mui/icons-material/ArchiveOutlined";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
@@ -36,6 +37,7 @@ const NAV = [
   { to: "/inventario", label: "Inventario", icon: WarehouseIcon },
   // Solo si el negocio la activó en Perfil -> Negocio.
   { to: "/compuestos", label: "Compuestos", icon: LunchDiningIcon, composites: true },
+  { to: "/mesas", label: "Mesas", icon: TableRestaurantIcon },
   { to: "/ventas", label: "Ventas", icon: PointOfSaleIcon },
   { to: "/analisis", label: "Análisis", icon: InsightsIcon },
   {

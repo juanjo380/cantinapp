@@ -47,3 +47,4 @@ class SaleRecord(Base):
     created_by: Mapped[uuid.UUID | None] = mapped_column(Uuid)
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
     location_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)  # sede; None = sin sede
+    order_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)  # comanda de mesa que la generó (migración 013)
