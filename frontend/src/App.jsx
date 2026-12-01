@@ -24,6 +24,7 @@ const Replenishment = lazy(() => import('./pages/Replenishment'))
 const Alerts = lazy(() => import('./pages/Alerts'))
 const Profile = lazy(() => import('./pages/Profile'))
 const Composites = lazy(() => import('./pages/Composites'))
+const Tables = lazy(() => import('./pages/Tables'))
 const Invitation = lazy(() => import('./pages/Invitation'))
 
 const SESSION_KEY = 'cantinapp.session'
@@ -195,6 +196,7 @@ function ThemedApp() {
                   <Route index element={<Dashboard />} />
                   <Route path="productos" element={<Products />} />
                   <Route path="inventario" element={<Inventory />} />
+                  <Route path="mesas" element={<Tables />} />
                   <Route path="ventas" element={<Sales />} />
                   <Route path="analisis" element={<Analytics />} />
                   <Route path="reabastecimiento" element={<Replenishment />} />

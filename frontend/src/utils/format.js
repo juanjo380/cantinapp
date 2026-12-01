@@ -25,6 +25,11 @@ export function formatDateTime(iso) {
   })
 }
 
+export function formatTime(iso) {
+  if (!iso) return '—'
+  return new Date(iso).toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' })
+}
+
 export function toISODate(date) {
   const d = new Date(date)
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(

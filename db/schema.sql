@@ -242,7 +242,7 @@ CREATE TABLE sales (
     unit_price        numeric(12,2) NOT NULL CHECK (unit_price >= 0),  -- precio al momento de la venta
     total_amount      numeric(14,2) GENERATED ALWAYS AS (quantity * unit_price) STORED,
     source            text          NOT NULL DEFAULT 'MANUAL'
-                      CONSTRAINT sales_source_check CHECK (source IN ('MANUAL', 'CSV', 'DEMO')),  -- DEMO: migracion 008
+                      CONSTRAINT sales_source_check CHECK (source IN ('MANUAL', 'CSV', 'DEMO', 'MESA')),  -- DEMO: migracion 008; MESA: 013
     affects_inventory boolean       NOT NULL DEFAULT true,
     import_id         uuid,
     row_hash          text,                     -- huella de fila CSV (dedup.py); NULL = manual o duplicado a proposito
@@ -260,6 +260,69 @@ CREATE UNIQUE INDEX ux_sales_business_row_hash ON sales (business_id, row_hash) 
 CREATE INDEX ix_sales_business_product_date ON sales (business_id, product_id, sale_date);
 CREATE INDEX ix_sales_business_date         ON sales (business_id, sale_date);
 CREATE INDEX ix_sales_import                ON sales (import_id) WHERE import_id IS NOT NULL;
+
+-- ---------------------------------------------------------------------------
+-- 4.1 Mesas y comandas (migracion 013)  [Modulo Mesas]
+-- ---------------------------------------------------------------------------
+-- El estado de la mesa (disponible / ocupada / por cobrar) sale de su comanda activa.
+CREATE TABLE dining_tables (
+    id           uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
+    business_id  uuid        NOT NULL REFERENCES businesses (id),
+    location_id  uuid,                                  -- sede; NULL = sin sede
+    name         text        NOT NULL CHECK (length(trim(name)) > 0),
+    seats        integer     CHECK (seats > 0),
+    is_active    boolean     NOT NULL DEFAULT true,
+    created_at   timestamptz NOT NULL DEFAULT now(),
+    updated_at   timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (business_id, id),
+    CONSTRAINT fk_dining_tables_location FOREIGN KEY (business_id, location_id)
+        REFERENCES business_locations (business_id, id)
+);
+CREATE UNIQUE INDEX ux_dining_tables_name_active ON dining_tables
+    (business_id, COALESCE(location_id, '00000000-0000-0000-0000-000000000000'::uuid), lower(name))
+    WHERE is_active;
+
+-- Comandas: OPEN = ocupada, BILLING = por cobrar, CLOSED = convertida en ventas.
+CREATE TABLE orders (
+    id           uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
+    business_id  uuid        NOT NULL REFERENCES businesses (id),
+    table_id     uuid        NOT NULL,
+    status       text        NOT NULL DEFAULT 'OPEN'
+                 CHECK (status IN ('OPEN', 'BILLING', 'CLOSED', 'CANCELLED')),
+    opened_by    uuid        REFERENCES users (id),
+    opened_at    timestamptz NOT NULL DEFAULT now(),
+    closed_by    uuid        REFERENCES users (id),
+    closed_at    timestamptz,
+    UNIQUE (business_id, id),
+    FOREIGN KEY (business_id, table_id) REFERENCES dining_tables (business_id, id),
+    CONSTRAINT orders_closed_consistency CHECK ((status IN ('OPEN', 'BILLING')) = (closed_at IS NULL))
+);
+CREATE UNIQUE INDEX ux_orders_table_active ON orders (table_id) WHERE status IN ('OPEN', 'BILLING');
+CREATE INDEX ix_orders_business_status ON orders (business_id, status);
+
+-- Lineas de la comanda: unit_price se fija al agregar (precio vigente, con su descuento).
+CREATE TABLE order_items (
+    id           uuid          PRIMARY KEY DEFAULT gen_random_uuid(),
+    business_id  uuid          NOT NULL,
+    order_id     uuid          NOT NULL,
+    product_id   uuid          NOT NULL,
+    quantity     integer       NOT NULL CHECK (quantity > 0),
+    unit_price   numeric(12,2) NOT NULL CHECK (unit_price >= 0),
+    notes        text,
+    created_by   uuid          REFERENCES users (id),
+    created_at   timestamptz   NOT NULL DEFAULT now(),
+    updated_at   timestamptz   NOT NULL DEFAULT now(),
+    FOREIGN KEY (business_id, order_id)   REFERENCES orders   (business_id, id) ON DELETE CASCADE,
+    FOREIGN KEY (business_id, product_id) REFERENCES products (business_id, id)
+);
+CREATE INDEX ix_order_items_order   ON order_items (order_id);
+CREATE INDEX ix_order_items_product ON order_items (business_id, product_id);
+
+-- Venta generada por el cierre de una comanda (una fila de sales por linea).
+ALTER TABLE sales ADD COLUMN order_id uuid;
+ALTER TABLE sales ADD CONSTRAINT fk_sales_order
+    FOREIGN KEY (business_id, order_id) REFERENCES orders (business_id, id);
+CREATE INDEX ix_sales_order ON sales (order_id) WHERE order_id IS NOT NULL;
 
 -- ---------------------------------------------------------------------------
 -- 5. Libro de movimientos de inventario  [Modulo Inventario]
@@ -486,6 +549,8 @@ CREATE TRIGGER trg_businesses_updated BEFORE UPDATE ON businesses FOR EACH ROW E
 CREATE TRIGGER trg_users_updated      BEFORE UPDATE ON users      FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 CREATE TRIGGER trg_business_locations_updated BEFORE UPDATE ON business_locations FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 CREATE TRIGGER trg_products_updated   BEFORE UPDATE ON products   FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+CREATE TRIGGER trg_dining_tables_updated BEFORE UPDATE ON dining_tables FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+CREATE TRIGGER trg_order_items_updated   BEFORE UPDATE ON order_items   FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
 -- ---------------------------------------------------------------------------
 -- 8. Vistas de lectura

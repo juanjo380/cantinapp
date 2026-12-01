@@ -98,6 +98,26 @@ export const salesApi = {
   templateUrl: apiUrl('/sales/import/template'),
 }
 
+// Mesas y comandas (atención presencial). Estado de la mesa: AVAILABLE | OCCUPIED | BILLING.
+// Cada acción sobre la comanda devuelve la comanda completa: { id, table_name, status, items, total, ... }.
+export const tablesApi = {
+  list: (params) => request(`/tables${qs(params)}`),
+  create: (body) => request('/tables', { method: 'POST', body }),
+  update: (id, body) => request(`/tables/${id}`, { method: 'PUT', body }),
+  remove: (id) => request(`/tables/${id}`, { method: 'DELETE' }),
+  openOrder: (tableId) => request(`/tables/${tableId}/orders`, { method: 'POST' }),
+  order: (orderId) => request(`/orders/${orderId}`),
+  // body: { product_id, quantity, unit_price?, notes? }; mismo producto, precio y nota suma a la línea.
+  addItem: (orderId, body) => request(`/orders/${orderId}/items`, { method: 'POST', body }),
+  updateItem: (orderId, itemId, body) => request(`/orders/${orderId}/items/${itemId}`, { method: 'PATCH', body }),
+  removeItem: (orderId, itemId) => request(`/orders/${orderId}/items/${itemId}`, { method: 'DELETE' }),
+  requestBill: (orderId) => request(`/orders/${orderId}/bill`, { method: 'POST' }),
+  reopen: (orderId) => request(`/orders/${orderId}/reopen`, { method: 'POST' }),
+  // Convierte cada línea en una venta (origen «Mesa») y descuenta inventario.
+  close: (orderId, saleDate) => request(`/orders/${orderId}/close`, { method: 'POST', body: { sale_date: saleDate } }),
+  cancel: (orderId) => request(`/orders/${orderId}/cancel`, { method: 'POST' }),
+}
+
 export const analyticsApi = {
   sales: (params) => request(`/analytics/sales${qs(params)}`),
   topProducts: (params) => request(`/analytics/top-products${qs(params)}`),

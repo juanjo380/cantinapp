@@ -16,6 +16,7 @@ _DELETE_STEPS = (
     "AND (product_id = ANY(:ids) OR related_product_id = ANY(:ids))",
     "DELETE FROM sales WHERE business_id = :bid AND product_id = ANY(:ids)",
     "DELETE FROM inventory_movements WHERE business_id = :bid AND product_id = ANY(:ids)",
+    "DELETE FROM order_items WHERE business_id = :bid AND product_id = ANY(:ids)",  # líneas de comandas
     "DELETE FROM products WHERE business_id = :bid AND id = ANY(:ids)",
 )
 

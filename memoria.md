@@ -332,7 +332,7 @@ Leyenda: 🔓 público · 🔒 requiere `Authorization: Bearer`.
   **siempre** la suya (al registrar, importar y listar) e ignora la pedida. Una sede de otro negocio → 404 (FK compuesta).
 
 - **SaleCreate:** `{ product_id, sale_date (YYYY-MM-DD), quantity>0, unit_price? (si falta, usa el precio del producto) }`
-- **SaleOut:** `{ id, product_id, product_name, sale_date, quantity, unit_price, total_amount, source ("MANUAL"/"CSV"/"DEMO"), affects_inventory }`
+- **SaleOut:** `{ id, product_id, product_name, sale_date, quantity, unit_price, total_amount, source ("MANUAL"/"CSV"/"DEMO"/"MESA"), affects_inventory }`
 - Venta manual descuenta inventario (trigger). Si el stock es insuficiente → **422**.
 - **CSV (`/import`)**: columnas (encabezados sin distinguir mayúsculas):
   - `product` (o `product_name`/`nombre`/`producto`) **o** `product_id`
@@ -351,6 +351,33 @@ Leyenda: 🔓 público · 🔒 requiere `Authorization: Bearer`.
   - `skip_duplicates=false`: inserta todo con `row_hash = NULL` (duplicado a propósito, no bloquea futuras cargas).
   - Ventas manuales no llevan huella. El backfill numera `n` por negocio: si un CSV ya se había importado dos
     veces, sus copias quedan con `n` 0 y 1.
+
+### Mesas y comandas — `/api/tables`, `/api/orders` (🔒, desde 013)
+
+| Método | Ruta | Parámetros | Respuesta |
+|---|---|---|---|
+| GET | `/api/tables` | `location_id?` | `TableOut[]`: `{ id, name, seats, location_id, location_name, status, order_id, opened_at, items_count, total }` |
+| POST / PUT | `/api/tables`, `/api/tables/{id}` | body `{ name, seats?, location_id? }` | 201/200 TableOut. **Solo OWNER/ADMIN**; 409 si el nombre ya existe en la sede |
+| DELETE | `/api/tables/{id}` | — | 204 (borrado lógico). 409 si tiene una cuenta abierta |
+| POST | `/api/tables/{id}/orders` | — | 201 OrderOut (abre cuenta). 409 si ya hay una activa |
+| GET | `/api/orders/{id}` | — | OrderOut `{ id, table_id, table_name, status, opened_at, closed_at, items[{ id, product_id, product_name, quantity, unit_price, subtotal, notes }], items_count, total }` |
+| POST | `/api/orders/{id}/items` | body `{ product_id, quantity=1, unit_price?, notes? }` | 201 OrderOut. Mismo producto + precio + nota suma a la línea |
+| PATCH / DELETE | `/api/orders/{id}/items/{item_id}` | body `{ quantity?, notes? }` | OrderOut |
+| POST | `/api/orders/{id}/bill` · `/reopen` · `/cancel` | — | OrderOut |
+| POST | `/api/orders/{id}/close` | body `{ sale_date? }` (vacío = hoy) | OrderOut con `sale_date` y `sales_count` |
+
+- **Estado de la mesa** (derivado, no guardado): sin comanda activa = `AVAILABLE` (disponible), comanda `OPEN` =
+  `OCCUPIED` (ocupada), comanda `BILLING` = `BILLING` (por cobrar). Índice único parcial: una comanda activa por mesa.
+- **Ciclo** (`tables/domain/policy.py`): `OPEN ⇄ BILLING → CLOSED`, `OPEN|BILLING → CANCELLED`. Solo en `OPEN` se
+  agregan/modifican productos; transición inválida → 409. Cancelar una cuenta con productos: solo OWNER/ADMIN.
+- **Precio:** `order_items.unit_price` se fija al agregar con el precio vigente del producto (ya incluye un
+  descuento activo, que vive en `products.price`); acepta `unit_price` explícito igual que la venta manual.
+- **Cierre = venta confirmada:** cada línea se inserta en `sales` (`source='MESA'`, `order_id`, `location_id` de la
+  mesa, `affects_inventory=true`) con `SqlSaleRepository.add`; el trigger descuenta stock/componentes y la venta
+  entra en análisis, predicción y alertas como cualquier otra. Stock insuficiente → 422 y no se guarda nada.
+  Al agregar productos se valida el stock de los simples (los compuestos los valida el trigger al cerrar).
+- **Sede:** quien tiene sede asignada solo ve/crea mesas de su sede (otra → 404), como en ventas.
+- No hay métodos de pago ni impuestos en el sistema: el cierre no los registra.
 
 ### Inventario — `/api/inventory` (🔒)
 
@@ -728,6 +755,7 @@ npm run build
 | `/` | Dashboard + datos de ejemplo | `GET /api/dashboard`, `/api/demo` |
 | `/productos` | Productos + CSV | `/api/products`, `POST /api/products/import`, `GET /api/products/import/template` |
 | `/inventario` | Inventario + movimientos | `/api/inventory`, `POST /api/inventory/movements` |
+| `/mesas` | Mesas (estado), comanda por mesa y cierre como venta | `/api/tables`, `/api/orders/{id}` (+ `items`, `bill`, `reopen`, `close`, `cancel`) |
 | `/ventas` | Venta manual + import CSV | `/api/sales`, `POST /api/sales/import`, `GET /api/sales/import/template`, `GET /api/demo` (aviso) |
 | `/analisis` | Analítica | `GET /api/analytics/{sales,top-products}` |
 | `/reabastecimiento` | Predicción + recomendación + acierto + co-ocurrencia + datos de ejemplo | `POST /api/forecasting`, `GET /api/forecasting/accuracy`, `/api/recommendations`, `GET /api/recommendations/cooccurrence`, `POST .../cooccurrence/recompute`, `/api/demo` |
@@ -1059,6 +1087,17 @@ es activo si `price_before_discount > price` (si se edita el precio a mano por e
 Productos el precio muestra una etiqueta «−N%» con el de lista tachado y el diálogo «Descuento» ofrece
 «Quitar descuento». Los productos con descuento activo no se vuelven a sugerir. **Limitación:** no distingue sedes;
 la etiqueta solo aparece en Productos (no en Ventas, Inventario ni Compuestos).
+
+### 2026-12-01 — Mesas y comandas (rama `feature/juan.bolanos/RegistroDeMesas`, sin commit)
+
+| Capa | Cambio |
+|---|---|
+| BD | `013_mesas_comandas.sql` + `schema.sql`: `dining_tables`, `orders`, `order_items`; `sales.order_id`; `source` admite `MESA`. `reset_datos.sql` las incluye |
+| Backend | Módulo `tables` (domain/application/infrastructure/api). Ventas: `add(order_id=…)`. Demo borra `order_items` de sus productos; una sede con mesas no se puede eliminar |
+| Frontend | Página `/mesas` (menú «Mesas»): tarjetas por mesa con estado y total, comanda con +/−, notas, pedir cuenta, reabrir, cerrar con fecha y cancelar. Ventas muestra origen «Mesa» |
+
+**Verificación:** pytest (`tests/test_table_orders.py`), eslint y `vite build` en verde; SQL del repositorio
+compilado con el dialecto de Postgres. **No verificado:** la migración contra Supabase ni las pantallas en el navegador.
 
 ### Próxima sesión — pendientes
 

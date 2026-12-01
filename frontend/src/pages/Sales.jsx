@@ -26,7 +26,7 @@ import { formatCOP, formatDate, todayISO } from '../utils/format'
 
 const dateLabel = { inputLabel: { shrink: true } }
 
-const SOURCE_LABELS = { MANUAL: 'Manual', CSV: 'CSV', DEMO: 'Ejemplo' }
+const SOURCE_LABELS = { MANUAL: 'Manual', CSV: 'CSV', DEMO: 'Ejemplo', MESA: 'Mesa' }
 
 const SALE_COLUMNS = [
   { key: 'sale_date', header: 'Fecha', render: (s) => formatDate(s.sale_date) },
@@ -48,7 +48,7 @@ const SALE_COLUMNS = [
     header: 'Origen',
     hideOnMobile: true,
     render: (s) => (
-      <Stamp tone={s.source === 'MANUAL' ? 'ok' : 'neutral'}>{SOURCE_LABELS[s.source] ?? s.source}</Stamp>
+      <Stamp tone={s.source === 'MANUAL' || s.source === 'MESA' ? 'ok' : 'neutral'}>{SOURCE_LABELS[s.source] ?? s.source}</Stamp>
     ),
   },
 ]

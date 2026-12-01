@@ -86,6 +86,7 @@ class SqlBusinessProfileRepository(BusinessProfileRepository):
                 text(
                     "SELECT EXISTS (SELECT 1 FROM sales WHERE business_id = :bid AND location_id = :lid)"
                     " OR EXISTS (SELECT 1 FROM business_members WHERE business_id = :bid AND location_id = :lid)"
+                    " OR EXISTS (SELECT 1 FROM dining_tables WHERE business_id = :bid AND location_id = :lid)"
                 ),
                 params,
             )

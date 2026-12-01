@@ -20,6 +20,7 @@ from app.modules.jobs.api.router import router as jobs_router
 from app.modules.products.api.router import router as products_router
 from app.modules.recommendations.api.router import router as recommendations_router
 from app.modules.sales.api.router import router as sales_router
+from app.modules.tables.api.router import router as tables_router
 from app.shared.api.error_handlers import register_error_handlers
 from app.shared.infrastructure.database import engine, get_db
 
@@ -58,6 +59,7 @@ for router in (
     business_router,
     products_router,
     sales_router,
+    tables_router,
     inventory_router,
     analytics_router,
     forecasting_router,

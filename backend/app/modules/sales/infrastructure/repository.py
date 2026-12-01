@@ -33,6 +33,7 @@ class SqlSaleRepository(SaleRepository):
         created_by: UUID | None = None,
         row_hash: str | None = None,
         location_id: UUID | None = None,
+        order_id: UUID | None = None,
     ) -> Sale:
         record = SaleRecord(
             business_id=business_id,
@@ -46,6 +47,7 @@ class SqlSaleRepository(SaleRepository):
             row_hash=row_hash,
             created_by=created_by,
             location_id=location_id,
+            order_id=order_id,
         )
         self.session.add(record)
         await self.session.flush()
